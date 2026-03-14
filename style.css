@@ -1,0 +1,220 @@
+*{
+  box-sizing:border-box;
+}
+
+#expenseChart{
+  width:100% !important;
+  height:auto !important;
+}
+
+.chart-box{
+  width:100%;
+  max-width:600px;
+  margin:24px auto;
+  padding:10px;
+  background:white;
+  border-radius:12px;
+}
+
+#dailyChart{
+  width:100% !important;
+  height:auto !important;
+  margin-top:20px;
+}
+
+.money-app{
+  width:95%;
+  max-width:600px;
+  margin:auto;
+  padding:16px;
+  background:#fff3f8;
+  font-size:18px;
+  
+  min-height:100vh;
+  display:flex;
+  flex-direction:column;
+}
+
+html, body {
+  width:100%;
+  max-width:100%;
+  overflow-x:hidden;
+  margin:0;
+  padding-bottom:80px;
+  background:#fff3f8;
+}
+
+canvas{
+  max-width:100%;
+}
+
+#calendar{
+  display:grid;
+  grid-template-columns:repeat(7,1fr);
+  gap:4px;
+  margin-top:10px;
+}
+
+.day{
+  border:1px solid #ddd;
+  padding:6px;
+  font-size:12px;
+}
+
+.dayTotal{
+  font-weight:bold;
+  color:#4CAF50;
+}
+
+#quickStores{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  margin-bottom:10px;
+}
+
+.quickBtn{
+  background:#4CAF50;
+  color:white;
+  border:none;
+  border-radius:12px;
+  padding:8px 12px;
+  font-size:14px;
+}
+
+.inputBar{
+  position:fixed;
+  bottom:0;
+  left:0;
+  right:0;
+  gap:6px;
+  width:100%;
+  max-width:600px;
+  margin:auto;
+
+  background:white;
+  border-top:1px solid #ddd;
+
+  padding:10px;
+
+  display:flex;
+
+  box-shadow:0 -2px 8px rgba(0,0,0,0.1);
+  margin-top:auto;
+}
+
+.inputBar input{
+  flex:1;
+  padding:12px;
+  font-size:16px;
+  min-width:0;
+}
+
+.inputBar input[type="text"]{
+  flex:1;
+  min-width:0;
+}
+
+.inputBar input[type="number"]{
+  width:70px;
+  flex-shrink:0;
+}
+
+input[type="number"]{
+  text-align:right;
+}
+
+.inputBar button{
+  background:#4CAF50;
+  color:white;
+  border:none;
+  border-radius:8px;
+  padding:10px 16px;
+  font-size:18px;
+  flex-shrink:0;
+}
+
+input{
+  border:1px solid #ddd;
+  border-radius:8px;
+}
+
+button:active{
+  transform:scale(0.95);
+}
+
+h2{
+  text-align:center;
+}
+
+.appTitle{
+  text-align:center;
+  font-family:"Space Grotesk", sans-serif;
+  font-size:28px;
+  font-weight:700;
+  letter-spacing:1.5px;
+  margin-top:10px;
+  margin-bottom:20px;
+
+  background:linear-gradient(90deg,#4CAF50,#2ecc71);
+  -webkit-background-clip:text;
+  -webkit-text-fill-color:transparent;
+}
+
+#todayTotal{
+  font-size:22px;
+  font-weight:bold;
+  margin-bottom:10px;
+  padding:12px;
+  background:#f50866;
+  color:white;
+  border-radius:10px;
+  text-align:center;
+}
+
+#monthChart{
+  width:100% !important;
+  height:auto !important;
+  margin-top:20px;
+}
+
+.dark{
+  background:#121212;
+  color:white;
+}
+
+.dark .money-app{
+  background:#1e1e1e;
+}
+
+.dark input{
+  background:#2a2a2a;
+  color:white;
+  border:1px solid #444;
+}
+
+.dark .chart-box{
+  background:#1e1e1e;
+}
+
+.budgetBar{
+  width:100%;
+  height:16px;
+  background:#eee;
+  border-radius:8px;
+  overflow:hidden;
+  margin-top:6px;
+}
+
+#budgetFill{
+  height:100%;
+  width:0%;
+  background:#4CAF50;
+  transition:0.3s;
+}
+
+#budgetText{
+  text-align:center;
+  font-size:14px;
+  margin-top:4px;
+}

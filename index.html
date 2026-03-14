@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+
+  <meta charset="UTF-8">
+
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+  <meta name="theme-color" content="#4CAF50">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+</head>
+
+<body>
+
+<div class="money-app">
+
+  <h1 class="appTitle">PocketLedger</h1>
+
+  <h3>よく使うお店</h3>
+  <div id="quickStores"></div>
+  
+  <div class="inputBar">
+    <input id="quickInput" placeholder="(例)セブンイレブン 500">
+    <!--店名と金額を別々で登録 
+    <input list="storeList" id="store" placeholder="店名・サービス">
+    <input type="number" id="amount" placeholder="金額">
+    <button onclick="addExpense()">追加</button>
+    -->
+    
+    <button onclick="addQuickExpense()">追加</button>
+  </div>
+
+  <datalist id="storeList"></datalist>
+
+  <h3>一覧</h3>
+  <input id="searchBox" placeholder="店名検索" oninput="render()">
+  <ul id="expenseList"></ul>
+
+  <h3>今日使った金額</h3>
+  <div id="todayTotal">¥0</div>
+
+  <h3>店ごとの合計</h3>
+  <div id="storeTotals"></div>
+
+  <h3>今月合計</h3>
+  <div id="monthlyTotal"></div>
+
+  <h3>今月残り予算</h3>
+  <div id="remainingBudget">¥0</div>
+
+  <div class="budgetBar">
+    <div id="budgetFill"></div>
+  </div>
+  <div id="budgetText"></div>
+
+  <h3>1日使える金額</h3>
+  <div id="dailyBudget">¥0</div>
+
+  <h3>月平均</h3>
+  <div id="monthlyAverage">¥0</div>
+
+  <h3>支出グラフ</h3>
+  <div class="chart-box">
+    <canvas id="expenseChart"></canvas>
+  </div>
+
+  <h3>月別グラフ</h3>
+  <canvas id="monthChart"></canvas>
+
+  <h3>カレンダー</h3>
+  <div id="calendar"></div>
+
+  <h3>日別支出</h3>
+  <div class="chart-box">
+  <canvas id="dailyChart"></canvas>
+  </div>
+
+  <select id="monthSelect" onchange="render()">
+  </select>
+
+  <button onclick="exportCSV()">CSVダウンロード</button>
+  <input type="file" id="csvFile" accept=".csv">
+  <button onclick="importCSV()">CSVインポート</button>
+
+  <button onclick="backupData()">バックアップ</button>
+  <button onclick="restoreData()">復元</button>
+  <input type="file" id="backupFile" accept=".json">
+
+  <button onclick="toggleDarkMode()">🌙</button>
+
+</div>
+
+<script>
+  const monthlyBudget = 40000;
+  let expenses = JSON.parse(localStorage.getItem("expenses")) || [];
+  let chart;
+  let monthChartInstance;
+  let dailyChartInstance;
+
+  function save() {
+  localStorage.setItem("expenses", JSON.stringify(expenses));
+  }
+
+  function addExpense() {
+  const store = document.getElementById("store").value;
+  const amount = parseInt(document.getElementById("amount").value);
+
+  if (!store || !amount) return;
+
+  const expense = {
+    id: Date.now(),
+    store,
+    amount,
+    date: new Date().toISOString().split("T")[0]
+  };
+
+  expenses.push(expense);
+
+  save();
+
+  populateMonthSelect();  // ←追加
+  setCurrentMonth();      // ←追加
+
+  render();
+
+  document.getElementById("store").value="";
+  document.getElementById("amount").value="";
+  document.getElementById("store").focus();
+  }
+
+  function addQuickExpense(){
+
+  const input = document.getElementById("quickInput");
+  const text = input.value.trim();
+
+  if(!text) return;
+
+  const parts = text.trim().split(/\s+/);
+
+  if(parts.length < 2) return;
+
+  const store = parts[0];
+  const amount = parseInt(parts[1]);
+
+  if(!store || isNaN(amount)) return;
+
+  expenses.push({
+    id: Date.now(),
+    store,
+    amount,
+    date: new Date().toISOString().split("T")[0]
+  });
+
+  save();
+  populateMonthSelect();
+  setCurrentMonth();
+  render();
+
+  input.value="";
+  }
+
+  document.getElementById("quickInput").addEventListener("keydown", e=>{
+  if(e.key==="Enter"){
+    addQuickExpense();
+  }
+  });
+
+  function deleteExpense(id) {
+  expenses = expenses.filter(e => e.id !== id);
+  save();
+
+  populateMonthSelect();
+  setCurrentMonth();
+
+  render();
+  }
+
+  function updateBudgetBar(monthSum){
+
+  const percent = Math.min(
+    (monthSum / monthlyBudget) * 100,
+    100
+  );
+
+  const fill = document.getElementById("budgetFill");
+
+  fill.style.width = percent + "%";
+
+  if(percent > 90){
+    fill.style.background = "#ff5252";
+  }
+  else if(percent > 70){
+    fill.style.background = "#ff9800";
+  }
+  else{
+    fill.style.background = "#4CAF50";
+  }
+
+  document.getElementById("budgetText").textContent =
+    "¥" + monthSum + " / ¥" + monthlyBudget;
+  } 
+
+  function render() {
+
+    const selectedMonth = document.getElementById("monthSelect").value;
+
+    const list = document.getElementById("expenseList");
+    const storeTotals = document.getElementById("storeTotals");
+    const monthlyTotal = document.getElementById("monthlyTotal");
+
+    list.innerHTML = "";
+    storeTotals.innerHTML = "";
+
+    const search = document.getElementById("searchBox")?.value?.toLowerCase() || "";
+
+    const filtered = expenses.filter(e => {
+      const matchMonth = selectedMonth ? e.date.startsWith(selectedMonth) : true;
+
+      const matchSearch =
+      e.store.toLowerCase().includes(search);
+
+      return matchMonth && matchSearch;
+    });
+
+    let totals = {};
+    let counts = {};
+    let monthSum = 0;
+
+    filtered.forEach(e => {
+
+      const li = document.createElement("li");
+     /* const storeColors = {};
+      const color = storeColors[e.store] || "#f5f5f5"; */
+      li.style.background = "#f5f5f5"
+
+      li.innerHTML = `
+        ${e.date} | ${e.store} | ¥${e.amount}
+        <button onclick="deleteExpense(${e.id})">削除</button>
+      `;
+
+      list.appendChild(li);
+
+      totals[e.store] = (totals[e.store] || 0) + e.amount;
+      counts[e.store] = (counts[e.store] || 0) + 1;
+
+      monthSum += e.amount;
+
+    });
+
+    Object.entries(totals)
+    .sort((a,b) => b[1] - a[1])
+    .forEach(([store,total]) => {
+
+      storeTotals.innerHTML += `
+        ${store} : ¥${total}（${counts[store]}回）<br>
+      `;
+
+    });
+
+    monthlyTotal.innerText = `¥${monthSum}`;
+
+    renderChart(totals);
+    updateStoreList();
+    renderCalendar(filtered);
+    renderMonthChart();
+    renderQuickStores();
+    renderMonthlyAverage();
+    updateRemainingBudget(monthSum);
+    updateDailyBudget(monthSum);
+    updateTodayTotal();
+    updateDailyChart();
+    updateBudgetBar(monthSum);
+  }
+
+  function populateMonthSelect() {
+    const select = document.getElementById("monthSelect");
+
+    const months = [...new Set(
+      expenses.map(e => e.date.slice(0,7))
+    )];
+
+    months.sort().reverse();
+
+    select.innerHTML = months.map(m =>
+      `<option value="${m}">${m}</option>`
+    ).join("");
+  }
+
+  function exportCSV() {
+  let csv = "date,store,amount\n";
+
+  expenses.forEach(e => {
+    csv += `${e.date},${e.store},${e.amount}\n`;
+  });
+
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "expenses.csv";
+  a.click();
+
+  URL.revokeObjectURL(url);
+  }
+
+  function importCSV(){
+
+  const fileInput = document.getElementById("csvFile");
+  const file = fileInput.files[0];
+
+  if(!file) return;
+
+  const reader = new FileReader();
+
+  reader.onload = function(e){
+
+    const text = e.target.result;
+    const lines = text.split("\n");
+
+    lines.shift();
+
+    lines.forEach(line=>{
+
+      const [date,store,amount] = line.split(",");
+
+      if(!date || !store || !amount) return;
+
+      expenses.push({
+        id: Date.now() + Math.random(),
+        date: date,
+        store: store,
+        amount: Number(amount)
+      });
+
+    });
+
+    save();
+    populateMonthSelect();
+    setCurrentMonth();
+    render();
+  };
+
+  reader.readAsText(file);
+  }
+
+  function renderChart(totals) {
+
+  const ctx = document.getElementById("expenseChart").getContext("2d");
+
+  if (chart) {
+    chart.destroy();
+  }
+
+  chart = new Chart(ctx, {
+    type: "pie",
+    data: {
+      labels: Object.keys(totals),
+      datasets: [{
+        data: Object.values(totals)
+      }]
+    }
+  });
+  }
+
+  function updateStoreList() {
+
+  const list = document.getElementById("storeList");
+
+  const stores = [...new Set(expenses.map(e => e.store))];
+
+  list.innerHTML = stores.map(s =>
+    `<option value="${s}">`
+  ).join("");
+  }
+
+  function setCurrentMonth() {
+
+  const monthSelect = document.getElementById("monthSelect");
+
+  const now = new Date();
+  const month = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2,"0");
+
+  let exists = false;
+
+  for (let option of monthSelect.options) {
+    if (option.value === month) {
+      exists = true;
+    }
+  }
+
+  if (!exists) {
+    const option = document.createElement("option");
+    option.value = month;
+    option.textContent = month;
+    monthSelect.appendChild(option);
+  }
+
+  monthSelect.value = month;
+  }
+
+  if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js");
+  }
+
+  window.addEventListener("load", setCurrentMonth);
+
+  populateMonthSelect();
+  setCurrentMonth();
+  render();
+
+  function renderCalendar(filtered){
+
+  const calendar = document.getElementById("calendar");
+
+  if(!calendar) return;
+
+  calendar.innerHTML="";
+
+  const totals={};
+
+  filtered.forEach(e=>{
+    totals[e.date]=(totals[e.date]||0)+e.amount;
+  });
+
+  Object.entries(totals)
+  .sort((a,b)=>a[0].localeCompare(b[0]))
+  .forEach(([date,total])=>{
+
+    const div=document.createElement("div");
+    div.className="day";
+
+    div.innerHTML=`
+      ${date.slice(8)}
+      <div class="dayTotal">¥${total}</div>
+    `;
+
+    calendar.appendChild(div);
+
+    });
+  }
+
+  function renderMonthChart(){
+
+  const ctx = document.getElementById("monthChart").getContext("2d");
+
+  const months={};
+
+  expenses.forEach(e=>{
+    const m=e.date.slice(0,7);
+    months[m]=(months[m]||0)+e.amount;
+  });
+
+  const labels=Object.keys(months).sort();
+  const data=labels.map(m=>months[m]);
+
+  if(monthChartInstance){
+    monthChartInstance.destroy();
+  }
+
+  monthChartInstance = new Chart(ctx,{
+    type:"bar",
+    data:{
+      labels:labels,
+      datasets:[{
+        label:"月支出",
+        data:data
+      }]
+    }
+  });
+  }
+
+  function renderQuickStores(){
+
+  const container=document.getElementById("quickStores");
+
+  if(!container) return;
+
+  const counts={};
+
+  expenses.forEach(e=>{
+    counts[e.store]=(counts[e.store]||0)+1;
+  });
+
+  const topStores=Object.entries(counts)
+    .sort((a,b)=>b[1]-a[1])
+    .slice(0,5);
+
+  container.innerHTML="";
+
+  topStores.forEach(([store])=>{
+
+    const btn=document.createElement("button");
+
+    btn.className="quickBtn";
+    btn.textContent=store;
+
+    btn.onclick=()=>{
+    document.getElementById("quickInput").value = store + " ";
+    document.getElementById("quickInput").focus();
+    };
+
+    container.appendChild(btn);
+
+  });
+  }
+
+  function renderMonthlyAverage(){
+
+  const avgBox=document.getElementById("monthlyAverage");
+
+  if(!avgBox) return;
+
+  const months={};
+
+  expenses.forEach(e=>{
+    const m=e.date.slice(0,7);
+    months[m]=(months[m]||0)+e.amount;
+  });
+
+  const values=Object.values(months);
+
+  if(values.length===0){
+    avgBox.textContent="¥0";
+    return;
+  }
+
+  const avg=Math.round(
+    values.reduce((a,b)=>a+b,0)/values.length
+  );
+
+  avgBox.textContent="¥"+avg;
+  }
+
+  function updateRemainingBudget(monthSum){
+
+  const box = document.getElementById("remainingBudget");
+
+  if(!box) return;
+
+  const remaining = monthlyBudget - monthSum;
+
+  if(remaining < 0){
+    box.innerHTML = "¥" + remaining + "（使いすぎ！）";
+    box.style.color = "red";
+  }else{
+    box.innerHTML = "¥" + remaining;
+    box.style.color = "#4CAF50";
+  }
+  }
+
+  function updateDailyBudget(monthSum){
+
+  const box = document.getElementById("dailyBudget");
+  if(!box) return;
+
+  const today = new Date();
+
+  const lastDay = new Date(
+    today.getFullYear(),
+    today.getMonth()+1,
+    0
+  ).getDate();
+
+  const remainingDays = lastDay - today.getDate() + 1;
+
+  const remainingMoney = monthlyBudget - monthSum;
+
+  if(remainingDays <= 0){
+    box.textContent = "¥0";
+    return;
+  }
+
+  const daily = Math.floor(remainingMoney / remainingDays);
+
+  box.textContent = "¥" + daily;
+  }
+
+  function updateTodayTotal(){
+
+  const box = document.getElementById("todayTotal");
+  if(!box) return;
+
+  const today = new Date().toISOString().slice(0,10);
+
+  let total = 0;
+
+  expenses.forEach(e=>{
+    if(e.date === today){
+      total += e.amount;
+    }
+  });
+
+  box.textContent = "¥" + total;
+  }
+
+  function getDailyData(){
+
+  const daily = {};
+
+  const selectedMonth = document
+    .getElementById("monthSelect")
+    .value;
+
+  expenses.forEach(e => {
+
+    if(!e.date.startsWith(selectedMonth)) return;
+
+    const d = new Date(e.date);
+    const day = d.getDate();
+
+    if(!daily[day]){
+      daily[day] = 0;
+    }
+
+    daily[day] += Number(e.amount);
+
+  });
+
+  return daily;
+  } 
+
+  function updateDailyChart(){
+
+  const data = getDailyData();
+
+  const labels = Object.keys(data);
+  const values = Object.values(data);
+
+  const ctx = document.getElementById("dailyChart").getContext("2d");
+
+  if(dailyChartInstance){
+    dailyChartInstance.destroy();
+  }
+
+  dailyChartInstance = new Chart(ctx,{
+    type:"bar",
+    data:{
+      labels:labels,
+      datasets:[{
+        label:"日別支出",
+        data:values
+      }]
+    },
+    options:{
+      responsive:true,
+      plugins:{
+        legend:{display:false}
+      }
+    }
+  });
+  }
+
+  function backupData(){
+
+  const blob = new Blob(
+    [JSON.stringify(expenses)],
+    {type:"application/json"}
+  );
+
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "pocketledger-backup.json";
+  a.click();
+
+  URL.revokeObjectURL(url);
+  }
+
+  function restoreData(){
+
+  const file = document
+    .getElementById("backupFile")
+    .files[0];
+
+  if(!file) return;
+
+  const reader = new FileReader();
+
+  reader.onload = e => {
+
+    expenses = JSON.parse(e.target.result);
+
+    save();
+    populateMonthSelect();
+    setCurrentMonth();
+    render();
+  };
+
+  reader.readAsText(file);
+  }
+
+  function toggleDarkMode(){
+
+  document.body.classList.toggle("dark");
+
+  const isDark =
+    document.body.classList.contains("dark");
+
+  localStorage.setItem("darkMode", isDark);
+  } 
+
+  if(localStorage.getItem("darkMode") === "true"){
+    document.body.classList.add("dark");
+  }
+
+</script>
+
+</body>
+</html>
